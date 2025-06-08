@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lernkarteikarten-App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Basic styles and theme */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* bg-gray-900 */
+            color: #f3f4f6; /* bg-gray-100 */
+        }
+
+        /* Card flip animation */
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card.is-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem;
+            border-radius: 0.75rem; /* rounded-xl */
+            background-color: #374151; /* bg-gray-700 */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+        }
+        
+        /* Custom button styles for better visual feedback */
+        .btn {
+            @apply px-4 py-2 rounded-lg font-semibold transition-all duration-200;
+        }
+        .btn-primary {
+            @apply bg-indigo-600 text-white hover:bg-indigo-500 shadow-md;
+        }
+        .btn-secondary {
+            @apply bg-gray-600 text-white hover:bg-gray-500;
+        }
+        .btn-success {
+            @apply bg-green-600 text-white hover:bg-green-500;
+        }
+        .btn-danger {
+            @apply bg-red-600 text-white hover:bg-red-500;
+        }
+        
+        /* Hide scrollbar for cleaner look */
+        textarea::-webkit-scrollbar {
+            display: none;
+        }
+        textarea {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="text-center">
+        <svg class="animate-spin h-8 w-8 text-white mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="mt-4 text-lg">App wird geladen...</p>
+    </div>
+
+    <!-- Main App Container -->
+    <div id="app-container" class="hidden w-full max-w-2xl mx-auto">
+        
+        <!-- Header with navigation -->
+        <header class="flex justify-between items-center mb-6">
+            <h1 class="text-3xl font-bold text-white">Lernkarten</h1>
+            <div class="flex gap-2">
+                <button id="show-learn-view-btn" class="btn btn-primary">Lernen</button>
+                <button id="show-add-card-view-btn" class="btn btn-secondary">Karte erstellen</button>
+            </div>
+        </header>
+
+        <main id="main-content">
+            <!-- View: Add Card -->
+            <div id="add-card-view" class="hidden bg-gray-800 p-6 rounded-xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4">Neue Karteikarte erstellen</h2>
+                <form id="add-card-form" class="space-y-4">
+                    <div>
+                        <label for="front" class="block text-sm font-medium text-gray-300 mb-1">Vorderseite (Frage)</label>
+                        <textarea id="front" rows="3" class="w-full bg-gray-700 text-white p-3 rounded-lg focus:ring-2 focus:ring-indigo-500 border border-gray-600" placeholder="z.B. Was ist die Hauptstadt von Deutschland?"></textarea>
+                    </div>
+                    <div>
+                        <label for="back" class="block text-sm font-medium text-gray-300 mb-1">Rückseite (Antwort)</label>
+                        <textarea id="back" rows="3" class="w-full bg-gray-700 text-white p-3 rounded-lg focus:ring-2 focus:ring-indigo-500 border border-gray-600" placeholder="z.B. Berlin"></textarea>
+                    </div>
+                    <button type="submit" class="w-full btn btn-primary">Karte hinzufügen</button>
+                </form>
+            </div>
+            
+            <!-- View: Learn -->
+            <div id="learn-view">
+                <!-- Card Display -->
+                <div id="card-container" class="relative w-full h-64 md:h-80 perspective-1000">
+                    <div id="flashcard" class="card w-full h-full cursor-pointer">
+                        <div class="card-inner">
+                            <div id="card-front" class="card-face"><p class="text-2xl text-center"></p></div>
+                            <div id="card-back" class="card-face card-back"><p class="text-2xl text-center"></p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Evaluation Buttons (shown after flip) -->
+                <div id="evaluation-buttons" class="hidden mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button id="not-known-btn" class="btn btn-danger text-lg py-3">Nicht gewusst</button>
+                    <button id="known-btn" class="btn btn-success text-lg py-3">Gewusst</button>
+                </div>
+
+                <!-- Helper Text -->
+                <p id="helper-text" class="text-center mt-4 text-gray-400">Klicke auf die Karte, um sie umzudrehen.</p>
+                
+                <!-- View: No Cards to review -->
+                <div id="no-cards-view" class="hidden text-center bg-gray-800 p-8 rounded-xl">
+                    <h2 class="text-2xl font-bold mb-2">Super!</h2>
+                    <p class="text-gray-300">Du hast für heute alle fälligen Karten gelernt. Schau später wieder vorbei!</p>
+                </div>
+                 <!-- View: No Cards at all -->
+                <div id="add-first-card-view" class="hidden text-center bg-gray-800 p-8 rounded-xl">
+                    <h2 class="text-2xl font-bold mb-2">Dein Stapel ist leer!</h2>
+                    <p class="text-gray-300 mb-4">Erstelle deine erste Lernkarte, um mit dem Lernen zu beginnen.</p>
+                    <button id="go-to-add-card-btn" class="btn btn-primary">Erste Karte erstellen</button>
+                </div>
+            </div>
+
+        </main>
+
+        <!-- Footer with stats -->
+        <footer class="mt-8 text-center text-gray-400">
+            <p>Gesamte Karten: <span id="total-cards-count" class="font-bold">0</span></p>
+            <p>Zum Wiederholen: <span id="review-cards-count" class="font-bold">0</span></p>
+            <p class="mt-4 text-xs">User ID: <span id="user-id" class="font-mono"></span></p>
+        </footer>
+    </div>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, serverTimestamp, query, where, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- DOM Elements ---
+        const loadingScreen = document.getElementById('loading-screen');
+        const appContainer = document.getElementById('app-container');
+        const addCardView = document.getElementById('add-card-view');
+        const learnView = document.getElementById('learn-view');
+        const showLearnViewBtn = document.getElementById('show-learn-view-btn');
+        const showAddCardViewBtn = document.getElementById('show-add-card-view-btn');
+        const addCardForm = document.getElementById('add-card-form');
+        const cardContainer = document.getElementById('card-container');
+        const flashcard = document.getElementById('flashcard');
+        const cardFront = document.getElementById('card-front').querySelector('p');
+        const cardBack = document.getElementById('card-back').querySelector('p');
+        const evaluationButtons = document.getElementById('evaluation-buttons');
+        const notKnownBtn = document.getElementById('not-known-btn');
+        const knownBtn = document.getElementById('known-btn');
+        const helperText = document.getElementById('helper-text');
+        const noCardsView = document.getElementById('no-cards-view');
+        const addFirstCardView = document.getElementById('add-first-card-view');
+        const goToFirstCardBtn = document.getElementById('go-to-add-card-btn');
+        const totalCardsCountEl = document.getElementById('total-cards-count');
+        const reviewCardsCountEl = document.getElementById('review-cards-count');
+        const userIdEl = document.getElementById('user-id');
+        
+        // --- App State ---
+        let db, auth;
+        let userId;
+        let allCards = [];
+        let reviewQueue = [];
+        let currentCard = null;
+        let unsubscribe; // To detach Firestore listener
+
+        // Spaced Repetition intervals in hours
+        const repetitionIntervals = [ 4, 8, 24, 72, 168, 336, 720, 2160 ];
+
+        // Initial set of cards from driving instructor exams
+        const initialCards = [
+            { front: "Erörtern Sie die Vor- und Nachteile einer <b>Busbucht</b>.", back: "<b>Vorteile:</b> Fließverkehr wird nicht behindert, sicheres Ein-/Aussteigen.<br><b>Nachteile:</b> Schwieriges Wiedereinfädeln, kann zugeparkt werden." },
+            { front: "Erörtern Sie die Vor- und Nachteile eines <b>Buskaps</b>.", back: "<b>Vorteile:</b> Leichtes Wiedereinfädeln, barrierefrei, verkehrsberuhigend.<br><b>Nachteile:</b> Hält nachfolgenden Verkehr auf." },
+            { front: "Nennen Sie 4 vorgeschriebene Beschilderungen <b>außen</b> an einem Linienbus.", back: "Liniennummer, Zielanzeige, Piktogramme (z.B. Kinderwagen, Rollstuhl), Unternehmensname." },
+            { front: "Nennen Sie 4 vorgeschriebene Beschilderungen <b>innen</b> in einem Linienbus.", back: "Haltestellenanzeige, Piktogramme für Nothalt/Türöffnung, Hinweis auf Videoüberwachung, Beförderungsbedingungen." },
+            { front: "Was versteht man unter der Methode 'kommentierendes Fahren'?", back: "Der Fahrschüler beschreibt laut seine Wahrnehmungen, Entscheidungen und geplanten Handlungen während der Fahrt, um seine Denkprozesse für den Fahrlehrer transparent zu machen." },
+            { front: "Welche Maßnahmen verringern Unfälle durch den <b>toten Winkel</b> hinter dem KOM? (Nenne 4)", back: "Einsatz von Rückfahrkameras, Abbiegeassistenten, zusätzlichen Spiegeln, Einweiser beim Rückwärtsfahren, besondere Vorsicht." },
+            { front: "Nennen Sie 4 Kriterien für <b>fahrgastfreundliches Fahren</b>.", back: "Sanftes Anfahren & Bremsen, vorausschauende Fahrweise, ruhiges Kurvenfahren, klare Ansagen, Nutzung der Absenkeinrichtung (Kneeling)." },
+            { front: "Darf man mit 18 Jahren einen Bus fahren? Erklären Sie die rechtliche Situation.", back: "Ja, unter Bedingungen. Z.B. nach erfolgreicher Ausbildung zum Berufskraftfahrer oder im Rahmen der Ausbildung kann das Mindestalter (sonst 21/24 J.) auf 18 Jahre gesenkt werden." },
+            { front: "Was ist die Rechtsgrundlage für die <b>Abfahrtskontrolle</b>?", back: "§ 23 StVO (Sonstige Pflichten von Fahrzeugführenden) und die DGUV Vorschrift 70 für gewerblich genutzte Fahrzeuge." },
+            { front: "Was bewirkt die <b>Ladeluftkühlung</b> bei einem aufgeladenen Motor?", back: "Sie kühlt die vom Turbolader verdichtete, heiße Luft ab. Kältere Luft hat eine höhere Dichte, was zu mehr Sauerstoff im Zylinder, besserer Verbrennung und mehr Leistung führt." },
+            { front: "Was ist das 'Turboloch'?", back: "Eine Verzögerung im Ansprechverhalten eines Turbomotors, wenn bei niedriger Drehzahl der Abgasstrom nicht ausreicht, um den Lader schnell zu beschleunigen." },
+            { front: "Beschreiben Sie das <b>'Kneeling'-System</b>.", back: "Eine fahrzeugseitige Absenkeinrichtung (Luftfederung), die den Buseinstieg absenkt, um Fahrgästen das Ein- und Aussteigen zu erleichtern." },
+            { front: "Was ist die Funktion der <b>Haltestellenbremse</b>?", back: "Eine separate Bremse, die den Bus an der Haltestelle sicher festhält, das Öffnen der Türen ermöglicht und ein Wegrollen verhindert. Löst sich beim Anfahren automatisch." },
+            { front: "Was ist die wichtigste Regel beim Einfahren in einen <b>Kreisverkehr</b>?", back: "Wer einfährt, muss die Vorfahrt der Fahrzeuge im Kreis gewähren. Blinken beim Einfahren ist verboten, beim Ausfahren Pflicht." },
+            { front: "Was ist eine <b>Dauerbremsanlage</b> beim KOM und welchen Zweck hat sie?", back: "Eine verschleißfreie Bremse (z.B. Retarder) zur Unterstützung der Betriebsbremse. Zweck: Geschwindigkeit bei langen Talfahrten halten und die Betriebsbremse vor Überhitzung zu schützen." },
+            { front: "Welche zwei Hauptarten von <b>Retardern</b> gibt es?", back: "Hydrodynamische Retarder (Bremsmedium: Öl) und elektrodynamische Retarder (Wirbelstromprinzip)." }
+        ];
+        
+        // --- Firebase Initialization ---
+        async function initFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdEl.textContent = userId;
+                        await setupAppForUser();
+                    } else {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                loadingScreen.innerHTML = '<p class="text-red-500">Fehler bei der Initialisierung. Bitte lade die Seite neu.</p>';
+            }
+        }
+        
+        // --- Main App Setup ---
+        async function setupAppForUser() {
+            if (unsubscribe) {
+                unsubscribe();
+            }
+            const collectionPath = `/artifacts/${typeof __app_id !== 'undefined' ? __app_id : 'default-app-id'}/users/${userId}/flashcards`;
+            const cardsCollection = collection(db, collectionPath);
+            
+            // Check if the user has any cards. If not, add the initial set.
+            const initialCheck = await getDocs(cardsCollection);
+            if (initialCheck.empty && initialCards.length > 0) {
+                const addPromises = initialCards.map(card => {
+                    return addDoc(cardsCollection, {
+                        front: card.front,
+                        back: card.back,
+                        createdAt: serverTimestamp(),
+                        lastReviewedAt: null,
+                        level: 0
+                    });
+                });
+                await Promise.all(addPromises);
+            }
+
+            // Listen for real-time updates to the cards
+            unsubscribe = onSnapshot(cardsCollection, (snapshot) => {
+                allCards = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                totalCardsCountEl.textContent = allCards.length;
+                buildReviewQueue();
+                updateView();
+                loadingScreen.classList.add('hidden');
+                appContainer.classList.remove('hidden');
+            }, (error) => {
+                console.error("Error fetching cards:", error);
+                loadingScreen.innerHTML = '<p class="text-red-500">Fehler beim Laden der Karten.</p>';
+            });
+        }
+
+        // --- Spaced Repetition Logic ---
+        function buildReviewQueue() {
+            const now = new Date();
+            reviewQueue = allCards.filter(card => {
+                if (!card.lastReviewedAt) return true;
+                if(card.level === 0) return true;
+                const lastReviewedDate = card.lastReviewedAt.toDate();
+                const intervalHours = repetitionIntervals[card.level - 1] || 0;
+                const dueDate = new Date(lastReviewedDate.getTime() + intervalHours * 60 * 60 * 1000);
+                return now >= dueDate;
+            });
+
+            reviewQueue.sort(() => Math.random() - 0.5);
+            reviewCardsCountEl.textContent = reviewQueue.length;
+            loadNextCard();
+        }
+
+        // --- Card Management ---
+        function loadNextCard() {
+            if (reviewQueue.length > 0) {
+                currentCard = reviewQueue.shift();
+                displayCard(currentCard);
+            } else {
+                currentCard = null;
+                updateView();
+            }
+            reviewCardsCountEl.textContent = reviewQueue.length + (currentCard ? 1 : 0);
+        }
+
+        function displayCard(card) {
+            flashcard.classList.remove('is-flipped');
+            evaluationButtons.classList.add('hidden');
+            cardContainer.classList.remove('hidden');
+            helperText.classList.remove('hidden');
+            
+            cardFront.innerHTML = card.front;
+            cardBack.innerHTML = card.back;
+        }
+
+        async function handleReview(knewIt) {
+            if (!currentCard) return;
+
+            let newLevel = currentCard.level || 0;
+            if (knewIt) {
+                newLevel = Math.min(newLevel + 1, repetitionIntervals.length);
+            } else {
+                newLevel = 0;
+                reviewQueue.push(currentCard);
+                reviewQueue.sort(() => Math.random() - 0.5);
+            }
+
+            try {
+                const cardRef = doc(db, `/artifacts/${typeof __app_id !== 'undefined' ? __app_id : 'default-app-id'}/users/${userId}/flashcards`, currentCard.id);
+                await updateDoc(cardRef, { level: newLevel, lastReviewedAt: serverTimestamp() });
+            } catch (error) {
+                console.error("Error updating card:", error);
+            }
+            
+            loadNextCard();
+        }
+
+        async function handleAddCard(e) {
+            e.preventDefault();
+            const front = document.getElementById('front').value.trim();
+            const back = document.getElementById('back').value.trim();
+
+            if (front && back) {
+                try {
+                    const collectionPath = `/artifacts/${typeof __app_id !== 'undefined' ? __app_id : 'default-app-id'}/users/${userId}/flashcards`;
+                    await addDoc(collection(db, collectionPath), {
+                        front: front,
+                        back: back,
+                        createdAt: serverTimestamp(),
+                        lastReviewedAt: null,
+                        level: 0
+                    });
+                    addCardForm.reset();
+                    showView('learn');
+                } catch (error) {
+                    console.error("Error adding card: ", error);
+                }
+            }
+        }
+        
+        // --- UI Logic and Event Handlers ---
+        function showView(viewName) {
+            addCardView.classList.add('hidden');
+            learnView.classList.add('hidden');
+            
+            if (viewName === 'add') {
+                addCardView.classList.remove('hidden');
+            } else {
+                learnView.classList.remove('hidden');
+                updateView();
+            }
+        }
+        
+        function updateView() {
+            if (allCards.length === 0) {
+                cardContainer.classList.add('hidden');
+                helperText.classList.add('hidden');
+                evaluationButtons.classList.add('hidden');
+                noCardsView.classList.add('hidden');
+                addFirstCardView.classList.remove('hidden');
+            } else if (!currentCard) {
+                cardContainer.classList.add('hidden');
+                helperText.classList.add('hidden');
+                evaluationButtons.classList.add('hidden');
+                addFirstCardView.classList.add('hidden');
+                noCardsView.classList.remove('hidden');
+            } else {
+                cardContainer.classList.remove('hidden');
+                helperText.classList.remove('hidden');
+                evaluationButtons.classList.add('hidden');
+                noCardsView.classList.add('hidden');
+                addFirstCardView.classList.add('hidden');
+                displayCard(currentCard);
+            }
+        }
+
+        flashcard.addEventListener('click', () => {
+            if (!currentCard) return;
+            flashcard.classList.toggle('is-flipped');
+            if (flashcard.classList.contains('is-flipped')) {
+                evaluationButtons.classList.remove('hidden');
+                helperText.classList.add('hidden');
+            } else {
+                evaluationButtons.classList.add('hidden');
+                helperText.classList.remove('hidden');
+            }
+        });
+
+        // --- Event Listeners ---
+        showLearnViewBtn.addEventListener('click', () => showView('learn'));
+        showAddCardViewBtn.addEventListener('click', () => showView('add'));
+        goToFirstCardBtn.addEventListener('click', () => showView('add'));
+        addCardForm.addEventListener('submit', handleAddCard);
+        knownBtn.addEventListener('click', () => handleReview(true));
+        notKnownBtn.addEventListener('click', () => handleReview(false));
+
+        // Start the application
+        document.addEventListener('DOMContentLoaded', initFirebase);
+
+    </script>
+</body>
+</html>
